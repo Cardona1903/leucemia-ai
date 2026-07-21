@@ -37,3 +37,7 @@ htmlcov/
 .DS_Store
 .idea/
 .vscode/
+
+# ── Credenciales Kaggle ──
+kaggle.json
+.kaggle/
