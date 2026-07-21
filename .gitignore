@@ -1,0 +1,39 @@
+# ── Datos y modelos: NUNCA en git ──
+data/raw/
+data/processed/
+models_registry/
+*.h5
+*.keras
+*.hdf5
+*.pb
+saved_model/
+
+# ── Secretos ──
+.env
+.env.*
+!.env.example
+
+# ── Python ──
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.venv/
+venv/
+env/
+ENV/
+
+# ── Notebooks ──
+.ipynb_checkpoints/
+
+# ── Herramientas / IDE / OS ──
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.DS_Store
+.idea/
+.vscode/
