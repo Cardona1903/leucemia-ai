@@ -202,6 +202,58 @@ def subject_disjoint_split(
     }
 
 
+def random_image_split(
+    df: pd.DataFrame, val_frac: float = 0.15, test_frac: float = 0.15, seed: int = 42
+) -> dict[str, pd.DataFrame]:
+    """Partición INGENUA a nivel de imagen, estratificada por clase.
+
+    ⚠️ ESTA PARTICIÓN TIENE FUGA DE INFORMACIÓN A PROPÓSITO. Baraja todas las
+    imágenes sin mirar de qué paciente vienen, así que células del mismo
+    paciente terminan repartidas entre entrenamiento, validación y prueba. Es
+    exactamente lo que NO hay que hacer.
+
+    Existe porque es el brazo de comparación del experimento: sirve para medir
+    cuánto infla las métricas ese error metodológico frente a
+    `subject_disjoint_split`. Las métricas que salgan de aquí no describen el
+    desempeño real del modelo sobre pacientes nuevos.
+
+    Devuelve los mismos tres splits y además imprime cuántos pacientes quedan
+    compartidos entre conjuntos, que es la magnitud de la fuga.
+    """
+    if val_frac + test_frac >= 1.0:
+        raise ValueError("val_frac + test_frac debe ser menor que 1.0")
+
+    idx_train_val, idx_test = train_test_split(
+        df.index, test_size=test_frac, stratify=df["label"], random_state=seed
+    )
+    val_relative_frac = val_frac / (1.0 - test_frac)
+    idx_train, idx_val = train_test_split(
+        idx_train_val,
+        test_size=val_relative_frac,
+        stratify=df.loc[idx_train_val, "label"],
+        random_state=seed,
+    )
+
+    splits = {
+        "train": df.loc[idx_train].reset_index(drop=True),
+        "val": df.loc[idx_val].reset_index(drop=True),
+        "test": df.loc[idx_test].reset_index(drop=True),
+    }
+
+    suj = {k: set(v["subject_id"]) for k, v in splits.items()}
+    print("Partición ALEATORIA por imagen (con fuga, a propósito):")
+    print(f"  pacientes compartidos train∩val  : {len(suj['train'] & suj['val'])}")
+    print(f"  pacientes compartidos train∩test : {len(suj['train'] & suj['test'])}")
+    print(f"  pacientes compartidos val∩test   : {len(suj['val'] & suj['test'])}")
+    compartidos = len(suj["train"] & suj["test"])
+    total_test = len(suj["test"])
+    if total_test:
+        print(f"  => el {100*compartidos/total_test:.1f}% de los pacientes del test "
+              "también aparecen en entrenamiento.")
+
+    return splits
+
+
 def make_dataset(
     df_split: pd.DataFrame,
     img_size: int = 224,

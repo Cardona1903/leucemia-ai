@@ -11,6 +11,7 @@ import tensorflow as tf
 from PIL import Image
 
 from src.data.preprocessing import (
+    random_image_split,
     LABEL_MAP,
     make_dataset,
     parse_subject_id,
@@ -105,6 +106,33 @@ def test_split_rechaza_sujeto_con_dos_etiquetas():
     )
     with pytest.raises(ValueError, match="más de una etiqueta"):
         subject_disjoint_split(df, val_frac=0.2, test_frac=0.2, seed=42)
+
+
+def test_random_image_split_si_reparte_pacientes():
+    """El split aleatorio por imagen DEBE repartir pacientes entre conjuntos:
+    es el brazo con fuga del experimento y si no la tuviera, no serviría
+    como comparación."""
+    df = _make_synthetic_df()
+    splits = random_image_split(df, val_frac=0.2, test_frac=0.2, seed=42)
+
+    assert sum(len(v) for v in splits.values()) == len(df)
+    suj = {k: set(v["subject_id"]) for k, v in splits.items()}
+    assert suj["train"] & suj["test"], (
+        "no hay pacientes compartidos: esta partición debería tener fuga"
+    )
+
+
+def test_los_dos_protocolos_diferencian_la_fuga():
+    """Contraste directo entre los dos protocolos sobre los mismos datos."""
+    df = _make_synthetic_df()
+    estricto = subject_disjoint_split(df, val_frac=0.2, test_frac=0.2, seed=42)
+    aleatorio = random_image_split(df, val_frac=0.2, test_frac=0.2, seed=42)
+
+    comp_estricto = set(estricto["train"]["subject_id"]) & set(estricto["test"]["subject_id"])
+    comp_aleatorio = set(aleatorio["train"]["subject_id"]) & set(aleatorio["test"]["subject_id"])
+
+    assert len(comp_estricto) == 0
+    assert len(comp_aleatorio) > 0
 
 
 @pytest.fixture
