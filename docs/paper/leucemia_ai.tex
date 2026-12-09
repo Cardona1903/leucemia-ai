@@ -1,0 +1,602 @@
+%==============================================================================
+%  Proyecto final · Deep Learning
+%  Compilar en Overleaf con pdfLaTeX. Plantilla IEEE a doble columna.
+%
+%  ANTES DE ENTREGAR:
+%   1. Completar la afiliación marcada con <<...>> en \author.
+%   2. Subir a Overleaf las figuras desde Drive (Leucemia-AI/resultados/):
+%      curvas_auc.png, roc_externo.png, matrices_externo.png
+%   3. Revisar que la bibliografía conserve los datos de las citas.
+%==============================================================================
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noquoting]{babel}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{url}
+\usepackage{multirow}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+
+\title{Fuga de información por paciente y generalización entre cohortes
+en la clasificación de leucemia linfoblástica aguda mediante aprendizaje profundo}
+
+\author{\IEEEauthorblockN{Carlos Daniel Cardona Acosta}
+\IEEEauthorblockA{Semillero de Inteligencia Artificial y Deep Learning\\
+<<Programa / Universidad>>\\
+Manizales, Colombia\\
+carlos.cardona28426@ucaldas.edu.co}}
+
+\maketitle
+
+\begin{abstract}
+Los modelos de aprendizaje profundo para clasificar leucemia linfoblástica
+aguda (ALL) en frotis de sangre periférica reportan con frecuencia
+desempeños cercanos a la perfección, pero esas cifras pueden estar infladas
+por fuga de información a nivel de paciente cuando la partición de los datos
+se hace por imagen y no por sujeto. Este trabajo cuantifica ese efecto sobre
+el conjunto C-NMC 2019 y, además, mide algo que rara vez se reporta junto a
+él: cuánto de ese desempeño sobrevive al cambio de cohorte. Se entrenaron
+cuatro modelos —una CNN desde cero y EfficientNetB0 con ajuste fino, cada uno
+bajo partición disjunta por paciente y bajo partición aleatoria por imagen— y
+los cuatro se evaluaron sobre un conjunto externo de 1.867 imágenes
+pertenecientes a 28 pacientes no vistos. La partición aleatoria infló el
+ROC-AUC de la CNN en $+0{,}037$, una réplica casi exacta del $+0{,}039$
+reportado de forma independiente en la literatura, aunque el efecto no fue
+medible con una sola semilla en EfficientNetB0. El hallazgo principal es otro:
+los cuatro modelos perdieron entre $0{,}124$ y $0{,}224$ de ROC-AUC al pasar a
+la cohorte externa, incluido el entrenado con el protocolo considerado
+correcto, que sobreestimó su desempeño en $0{,}171$. El Transfer Learning
+superó consistentemente al modelo base, y su ventaja creció de $+0{,}015$ en
+la evaluación interna a $+0{,}063$ en la externa, con 140 falsos negativos
+menos. Se concluye que la partición disjunta por paciente es necesaria pero
+no suficiente: sin validación en una cohorte independiente, el desempeño
+reportado sigue siendo optimista.
+\end{abstract}
+
+\begin{IEEEkeywords}
+leucemia linfoblástica aguda, fuga de información, partición por sujeto,
+transfer learning, generalización entre cohortes, C-NMC 2019
+\end{IEEEkeywords}
+
+%==============================================================================
+\section{Introducción}
+%==============================================================================
+
+La leucemia linfoblástica aguda es el cáncer más frecuente en la población
+pediátrica, y su diagnóstico temprano depende de la identificación de
+linfoblastos en frotis de sangre periférica, una tarea que exige personal
+especializado y que resulta difícil incluso para observadores entrenados,
+porque las células leucémicas y las células normales son morfológicamente
+muy parecidas. Esa dificultad explica el interés en automatizarla con redes
+neuronales convolucionales.
+
+La literatura sobre el conjunto C-NMC 2019 reporta con frecuencia métricas
+muy altas, en ocasiones cercanas al 99\,\% de exactitud. El problema es que
+ese conjunto contiene varias decenas de recortes celulares \emph{por
+paciente}: hasta 757 imágenes de un mismo sujeto. Si la partición
+entrenamiento/prueba se hace barajando imágenes, las células de un mismo
+paciente quedan repartidas entre ambos conjuntos, y el modelo puede aprender
+a reconocer las condiciones de tinción, iluminación y adquisición de ese
+paciente en lugar del fenotipo leucémico. Es el mismo fenómeno que llevó a
+la cardiología computacional a adoptar la división inter-paciente DS1/DS2
+como protocolo obligatorio tras el trabajo de de Chazal \emph{et
+al.}~\cite{dechazal2004}, donde se demostró que ignorarla inflaba los
+resultados por encima del 99\,\%.
+
+\subsection{Pregunta de investigación}
+
+\begin{quote}
+¿En qué medida la estrategia de partición de datos —aleatoria a nivel de
+imagen frente a disjunta a nivel de paciente— altera el ROC-AUC, el F1 y la
+sensibilidad reportados en la clasificación de ALL sobre C-NMC 2019, y cómo
+varía ese efecto entre una CNN entrenada desde cero y una arquitectura
+preentrenada con ajuste fino?
+\end{quote}
+
+\subsection{Hipótesis}
+
+\textbf{H1.} La partición aleatoria por imagen inflará el ROC-AUC en al menos
+$0{,}03$ respecto de la partición disjunta por paciente, porque las imágenes
+de un mismo paciente comparten condiciones de adquisición que el modelo
+memoriza en lugar de aprender la patología.
+
+\textbf{H2.} Bajo partición estricta por paciente, el Transfer Learning con
+ajuste fino parcial superará a la CNN entrenada desde cero en ROC-AUC.
+
+\subsection{Contribuciones}
+
+\begin{enumerate}
+\item Una medición del efecto de la fuga por paciente sobre dos familias de
+      modelos, bajo condiciones idénticas de arquitectura, hiperparámetros y
+      semilla, donde lo único que cambia es el protocolo de partición.
+\item La evaluación de los cuatro modelos resultantes sobre una \emph{misma}
+      cohorte externa de 28 pacientes no vistos, lo que permite separar el
+      efecto del protocolo de partición del efecto del cambio de cohorte.
+\item Evidencia de que la partición disjunta por paciente, pese a ser el
+      protocolo correcto, sigue sobreestimando el desempeño de forma
+      sustancial cuando el modelo se enfrenta a pacientes de otra cohorte.
+\end{enumerate}
+
+%==============================================================================
+\section{Estado del arte}
+%==============================================================================
+
+El conjunto C-NMC 2019~\cite{mourya2019} fue publicado para el reto ISBI 2019
+y es hoy la referencia estándar en clasificación de ALL a nivel de célula
+individual. Gehlot \emph{et al.}~\cite{gehlot2020} propusieron SDCT-AuxNet,
+una CNN con deconvolución de tinción y clasificador auxiliar, que constituye
+el trabajo asociado al propio conjunto.
+
+Buena parte de los trabajos posteriores reportan métricas muy altas sobre
+particiones a nivel de imagen. Un estudio reciente con EfficientNet sobre
+este mismo conjunto~\cite{effnet2025} informa exactitud del 92\,\% y F1 de
+94{,}3\,\%, sin un control explícito de agrupamiento por paciente.
+
+El trabajo más directamente relacionado con el presente es el \emph{benchmark}
+consciente de fuga de Albzour~\cite{albzour2026}, que compara LightGBM,
+RBF-SVM, EfficientNet-B0/B1 y ViT-Tiny bajo un protocolo disjunto por sujeto
+y evalúa sobre el conjunto de prueba preliminar del reto. Dos de sus
+resultados son referencia obligada aquí. Primero, su ablación muestra que la
+partición aleatoria infla el AUROC en aproximadamente $0{,}039$ tanto para
+LightGBM (de $0{,}880$ a $0{,}920$) como para RBF-SVM (de $0{,}878$ a
+$0{,}916$). Segundo, sobre la cohorte externa su mejor modelo, EfficientNet-B0,
+alcanza un AUROC de $0{,}882 \pm 0{,}016$, bastante lejos del rango
+cercano a la perfección que suele reportarse con particiones por imagen.
+
+El vacío que este trabajo aborda es que esas dos mediciones —el efecto de la
+fuga y la generalización a una cohorte externa— rara vez se reportan juntas
+sobre los mismos modelos, de modo que no queda claro si corregir la partición
+basta para obtener una estimación honesta del desempeño.
+
+%==============================================================================
+\section{Metodología}
+%==============================================================================
+
+\subsection{Conjunto de datos}
+
+Se utilizó C-NMC 2019, alojado en The Cancer Imaging Archive bajo licencia
+CC~BY~3.0. El conjunto completo contiene 15.114 imágenes BMP de
+$450\times450$ píxeles, cada una con una célula centrada sobre fondo negro,
+distribuidas en tres subconjuntos: entrenamiento (10.661 imágenes, 73
+pacientes), prueba preliminar (1.867 imágenes, 28 pacientes, con etiquetas
+públicas) y prueba final (2.586 imágenes, 17 pacientes, sin etiquetas
+públicas). Los conteos se verificaron contra la fuente antes de usarlos.
+
+La Tabla~\ref{tab:dataset} resume la composición del conjunto de
+entrenamiento. El desbalance es de $2{,}15{:}1$ a favor de la clase ALL, lo
+que ya descarta la exactitud como métrica principal: un clasificador que
+prediga siempre ALL acierta el 68{,}2\,\% de las veces sin haber aprendido
+nada.
+
+\begin{table}[t]
+\caption{Composición del conjunto de entrenamiento de C-NMC 2019}
+\label{tab:dataset}
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Clase & Pac. & Imágenes & Img./pac. \\
+\midrule
+ALL (positiva) & 47 & 7.272 (68{,}2\%) & 9--757 \\
+Hem (negativa) & 26 & 3.389 (31{,}8\%) & 9--405 \\
+\midrule
+Total & 73 & 10.661 & \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Un rasgo del conjunto resulta determinante para el diseño experimental: la
+distribución de imágenes por paciente está fuertemente sesgada. La mediana es
+de 113 imágenes para ALL y 84{,}5 para Hem, pero el rango va de 9 a 757. Un
+solo paciente aporta el 10{,}4\,\% de todas las imágenes de la clase ALL, y
+los cinco pacientes más numerosos suman el 22\,\% del conjunto. Esto implica
+que la composición de cualquier partición por paciente, y por tanto la
+varianza de las métricas, depende fuertemente de qué pacientes caen en cada
+conjunto.
+
+\subsection{Protocolos de partición}
+
+Se construyeron dos particiones sobre el mismo conjunto de entrenamiento,
+ambas con proporciones 70/15/15 y semilla fija.
+
+\textbf{Protocolo A --- disjunto por paciente.} Los sujetos se agrupan por su
+identificador, extraído del nombre de archivo, y se reparten estratificando
+por clase a nivel de sujeto. Ningún paciente aparece en más de un conjunto;
+tres aserciones en el código lo verifican en tiempo de ejecución. El
+resultado se muestra en la Tabla~\ref{tab:splits}.
+
+\textbf{Protocolo B --- aleatorio por imagen.} Todas las imágenes se barajan y
+reparten estratificando por clase, sin considerar el paciente. Esta partición
+contiene fuga por diseño: en la ejecución realizada, el 100\,\% de los
+pacientes presentes en el conjunto de prueba aparece también en el de
+entrenamiento.
+
+\begin{table}[t]
+\caption{Partición disjunta por paciente (protocolo A)}
+\label{tab:splits}
+\centering
+\small
+\begin{tabular}{lrrr}
+\toprule
+Conjunto & Pac. & Imágenes & \% positivo \\
+\midrule
+Entrenamiento & 51 & 7.768 & 69{,}3 \\
+Validación    & 11 & 1.190 & 70{,}2 \\
+Prueba        & 11 & 1.703 & 62{,}0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Conviene subrayar una diferencia entre ambos protocolos que resulta relevante
+en la discusión: el protocolo A entrena con 51 pacientes y 7.768 imágenes,
+mientras que el protocolo B entrena con los 73 pacientes y 7.463 imágenes. El
+protocolo con fuga dispone de \emph{menos} imágenes pero de \emph{más}
+diversidad de pacientes.
+
+\subsection{Conjunto de prueba externo}
+
+El conjunto de prueba preliminar del reto se empleó como cohorte externa. Sus
+imágenes están anonimizadas con nombres correlativos, pero el archivo de
+etiquetas conserva el nombre original en la columna \texttt{Patient\_ID}, lo
+que permite recuperar el paciente. Se verificó empíricamente que la
+intersección entre sus 28 pacientes y los 73 de entrenamiento es vacía. Son
+1.867 imágenes, 1.219 ALL y 648 Hem (65{,}3\,\% positivo).
+
+\subsection{Arquitecturas}
+
+\textbf{Modelo base.} Una CNN entrenada desde cero con cuatro bloques
+\texttt{Conv2D--BatchNorm--ReLU--MaxPool} de 32, 64, 128 y 256 filtros,
+seguidos de \texttt{GlobalAveragePooling}, \emph{dropout} de $0{,}4$ y una
+capa densa con activación sigmoide. Suma 390.113 parámetros. Se eligió
+\emph{global average pooling} en lugar de aplanamiento para evitar la
+explosión de parámetros en la capa densa y el sobreajuste consiguiente.
+
+\textbf{Transfer Learning.} EfficientNetB0~\cite{tan2019} preentrenado en
+ImageNet~\cite{deng2009}, con la misma cabeza de clasificación. El
+entrenamiento se hizo en dos fases: primero con el \emph{backbone} completo
+congelado durante 8 épocas, y después descongelando desde la capa 154 de 237
+con una tasa de aprendizaje cien veces menor durante 12 épocas. Las capas de
+normalización por lotes del \emph{backbone} se mantuvieron congeladas incluso
+dentro del rango descongelado, para que no recalculasen sus estadísticas con
+lotes pequeños y desestabilizasen los pesos preentrenados.
+
+\subsection{Normalización dependiente de la arquitectura}
+
+Un detalle de implementación con consecuencias medibles: cada arquitectura
+espera un rango de entrada distinto. La implementación de EfficientNet en
+Keras incorpora su propia capa de normalización y espera píxeles en
+$[0,255]$, de modo que su función \texttt{preprocess\_input} no realiza
+ninguna operación. Normalizar a $[0,1]$ en el canal de datos, como suele
+hacerse por defecto, produce una doble normalización que degrada el
+desempeño sin lanzar ningún error. Para evitarlo, el canal de datos entrega
+siempre imágenes en $[0,255]$ y la normalización se define dentro de cada
+modelo como su primera capa.
+
+\subsection{Métricas}
+
+Dado el desbalance y el contexto clínico, se reportan sensibilidad,
+especificidad, valor predictivo positivo, F1, ROC-AUC y PR-AUC, además de la
+matriz de confusión. La exactitud se incluye solo como referencia. El umbral
+de decisión se eligió maximizando el F1 \emph{sobre el conjunto de
+validación} de cada modelo, y se aplicó sin modificar a los conjuntos de
+prueba; en particular, no se reajustó mirando la cohorte externa.
+
+%==============================================================================
+\section{Configuración experimental}
+%==============================================================================
+
+Todas las imágenes se redimensionaron a $224\times224$ para los cuatro
+modelos, de modo que la resolución no contaminara la comparación entre
+arquitecturas. El aumento de datos (volteos, rotación, zoom y contraste) se
+aplicó únicamente al conjunto de entrenamiento. El desbalance se manejó con
+ponderación de clases en la función de pérdida, y no con remuestreo: técnicas
+como SMOTE interpolan en el espacio de características y sobre píxeles
+producirían imágenes sin sentido.
+
+Se usó el optimizador Adam con tasa de aprendizaje inicial de $10^{-3}$
+($10^{-5}$ en la fase de ajuste fino), tamaño de lote de 32 y un máximo de 25
+épocas, con parada temprana y reducción de la tasa de aprendizaje en meseta,
+ambas monitoreando el ROC-AUC de validación. La semilla fue 42 en todos los
+experimentos. El entrenamiento se realizó en Google Colab sobre una GPU
+NVIDIA T4, con tiempos de entre 26 y 48 minutos por modelo. El código y los
+cuadernos completamente ejecutados están disponibles en el repositorio del
+proyecto.
+
+%==============================================================================
+\section{Resultados}
+%==============================================================================
+
+\subsection{Evaluación interna}
+
+La Tabla~\ref{tab:interno} presenta los resultados sobre el conjunto de
+prueba propio de cada protocolo, que es la cifra que un trabajo reportaría
+normalmente.
+
+\begin{table}[t]
+\caption{Desempeño sobre el conjunto de prueba interno}
+\label{tab:interno}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Modelo & Part. & Sens. & Espec. & F1 & AUC & PR-AUC \\
+\midrule
+CNN      & A & 0{,}813 & 0{,}819 & 0{,}845 & 0{,}896 & 0{,}916 \\
+EffNetB0 & A & 0{,}942 & 0{,}697 & 0{,}886 & \textbf{0{,}910} & 0{,}929 \\
+CNN      & B & 0{,}945 & 0{,}760 & 0{,}919 & 0{,}932 & 0{,}955 \\
+EffNetB0 & B & 0{,}955 & 0{,}585 & 0{,}889 & 0{,}879 & 0{,}930 \\
+\bottomrule
+\end{tabular}
+\\[2pt]
+{\scriptsize A: disjunto por paciente \quad B: aleatorio por imagen}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{curvas_auc.png}
+\caption{Curvas de aprendizaje (ROC-AUC) de los cuatro experimentos. La línea
+discontinua marca el inicio de la fase de ajuste fino en los modelos
+preentrenados. En ambos, la curva de validación sigue subiendo al final del
+entrenamiento, lo que indica que no alcanzaron la convergencia.}
+\label{fig:curvas}
+\end{figure}
+
+Las curvas de aprendizaje (Fig.~\ref{fig:curvas}) revelan dos
+comportamientos que resultan útiles para interpretar los resultados
+posteriores. En los dos experimentos con EfficientNetB0, el ROC-AUC de
+validación continúa aumentando al final de las 20 épocas, lo que indica que
+el entrenamiento se detuvo antes de la convergencia. En la CNN bajo
+partición estricta, en cambio, la curva de validación oscila con amplitud
+considerable (entre $0{,}50$ y $0{,}88$ en épocas consecutivas), señal de
+inestabilidad asociada al reducido número de pacientes en el conjunto de
+validación; esa misma inestabilidad explica el umbral óptimo anómalo de
+$0{,}01$ que se reporta más adelante.
+
+\subsection{H1: efecto de la partición}
+
+Comparando cada arquitectura consigo misma, la partición aleatoria infló el
+ROC-AUC de la CNN en $+0{,}037$ (de $0{,}896$ a $0{,}932$), un valor que
+supera el umbral de $0{,}03$ postulado en H1 y que coincide casi exactamente
+con el $+0{,}039$ que Albzour~\cite{albzour2026} midió de forma independiente
+sobre dos familias de modelos distintas. En EfficientNetB0, en cambio, el
+efecto fue de $-0{,}032$, es decir, en sentido contrario.
+
+Esta discrepancia debe leerse con cuidado. El trabajo de referencia promedia
+tres semillas y reporta desviaciones típicas de entre $0{,}016$ y $0{,}028$
+entre ellas; el presente experimento se ejecutó con una sola semilla, de modo
+que una desviación de $-0{,}032$ cae dentro del ruido esperable. La conclusión
+honesta es que H1 se confirma en la CNN y replica la literatura, pero no es
+medible con una sola ejecución en EfficientNetB0.
+
+\subsection{Evaluación sobre la cohorte externa}
+
+La Tabla~\ref{tab:externo} muestra el desempeño de los mismos cuatro modelos,
+sin reentrenar, sobre las 1.867 imágenes de los 28 pacientes no vistos.
+
+\begin{table}[t]
+\caption{Desempeño sobre la cohorte externa (28 pacientes no vistos)}
+\label{tab:externo}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrrr}
+\toprule
+Modelo & Part. & Sens. & Espec. & F1 & AUC & FN \\
+\midrule
+CNN      & A & 0{,}824 & 0{,}420 & 0{,}773 & 0{,}677 & 215 \\
+EffNetB0 & A & 0{,}939 & 0{,}286 & 0{,}810 & 0{,}740 & \textbf{75} \\
+CNN      & B & 0{,}906 & 0{,}350 & 0{,}805 & 0{,}709 & 115 \\
+EffNetB0 & B & 0{,}928 & 0{,}315 & 0{,}810 & \textbf{0{,}755} & 88 \\
+\bottomrule
+\end{tabular}
+\\[2pt]
+{\scriptsize FN: falsos negativos sobre 1.219 casos ALL}
+\end{table}
+
+\begin{table}[t]
+\caption{Caída del ROC-AUC entre la evaluación interna y la externa}
+\label{tab:caida}
+\centering
+\small
+\begin{tabular}{llrrr}
+\toprule
+Modelo & Part. & Interno & Externo & Caída \\
+\midrule
+CNN      & A & 0{,}896 & 0{,}677 & $-0{,}219$ \\
+EffNetB0 & A & 0{,}910 & 0{,}740 & $-0{,}171$ \\
+CNN      & B & 0{,}932 & 0{,}709 & $-0{,}224$ \\
+EffNetB0 & B & 0{,}879 & 0{,}755 & $-0{,}124$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+El resultado es inequívoco: los cuatro modelos pierden entre $0{,}124$ y
+$0{,}224$ de ROC-AUC. El modelo entrenado con el protocolo correcto, que
+reportaría $0{,}910$, obtiene $0{,}740$ frente a pacientes nuevos: una
+sobreestimación de $0{,}171$, más de cuatro veces mayor que el efecto de la
+fuga que este trabajo se propuso medir.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{roc_externo.png}
+\caption{Curvas ROC de los cuatro modelos sobre la cohorte externa de 28
+pacientes no vistos. Ninguno supera un AUC de $0{,}76$, frente a los valores
+de entre $0{,}88$ y $0{,}93$ obtenidos en las evaluaciones internas.}
+\label{fig:roc}
+\end{figure}
+
+Las curvas ROC correspondientes se presentan en la Fig.~\ref{fig:roc}.
+
+\subsection{H2: Transfer Learning frente al modelo base}
+
+H2 se confirma, y la ventaja se amplifica en la cohorte externa. Bajo
+partición estricta, EfficientNetB0 supera a la CNN en $+0{,}015$ de ROC-AUC
+en la evaluación interna y en $+0{,}063$ en la externa. En términos clínicos
+la diferencia es mayor de lo que sugiere el AUC: sobre la cohorte externa, el
+modelo base deja pasar 215 casos de leucemia y el preentrenado 75, es decir,
+\textbf{140 falsos negativos menos}. El Transfer Learning también resulta más
+robusto al cambio de cohorte, con una caída promedio de $0{,}147$ frente a
+$0{,}221$ de la CNN.
+
+\subsection{Comparación con el estado del arte}
+
+Sobre la misma cohorte externa, Albzour~\cite{albzour2026} reporta
+$0{,}882 \pm 0{,}016$ para EfficientNet-B0 y $0{,}838 \pm 0{,}028$ para
+EfficientNet-B1. Los modelos del presente trabajo quedan por debajo: el mejor
+alcanza $0{,}755$, situándose en el rango de los clasificadores de
+características congeladas de ese estudio (RBF-SVM, $0{,}781$; LightGBM,
+$0{,}744$) y no en el de sus redes ajustadas.
+
+%==============================================================================
+\section{Discusión}
+%==============================================================================
+
+\textbf{La fuga corrompe la evaluación, no necesariamente el entrenamiento.}
+Sobre la cohorte externa, los modelos entrenados con partición aleatoria no
+generalizaron peor, sino marginalmente mejor ($+0{,}032$ en la CNN y
+$+0{,}015$ en EfficientNetB0). Una explicación mecánica plausible es que el
+protocolo B entrena con los 73 pacientes y el protocolo A con solo 51: aunque
+B dispone de menos imágenes, cubre más variabilidad entre sujetos. Esto
+sugiere que la diversidad de pacientes en el entrenamiento pesa más que el
+número de imágenes, y que el daño de la fuga está en la métrica reportada
+más que en el modelo obtenido. Es una distinción importante: un modelo
+entrenado con fuga no es necesariamente malo; lo que es inválido es su
+autoevaluación.
+
+\textbf{El cambio de cohorte domina sobre el protocolo de partición.} La
+magnitud del efecto de la fuga ($\approx 0{,}04$) es pequeña frente a la
+caída por cambio de cohorte ($0{,}124$ a $0{,}224$). Corregir la partición es
+necesario, pero quien solo corrija la partición seguirá reportando una cifra
+optimista. La implicación práctica es que la validación externa no debería
+tratarse como un extra opcional.
+
+\textbf{La especificidad no transfiere.} En la cohorte externa la
+especificidad se desploma a valores de entre $0{,}286$ y $0{,}420$, frente a
+$0{,}585$--$0{,}819$ en la evaluación interna: los modelos sobrepredicen la
+clase maligna. Los umbrales elegidos sobre validación dejan de ser adecuados
+al cambiar la cohorte. No se reajustaron mirando el conjunto externo porque
+hacerlo sería precisamente el tipo de contaminación metodológica que este
+trabajo estudia. Vale la pena señalar que el mismo patrón aparece en la
+literatura: los clasificadores de características congeladas
+de~\cite{albzour2026} registran especificidades de $0{,}306$ y $0{,}318$ sobre
+esta misma cohorte.
+
+\textbf{Por qué los modelos quedan por debajo de la referencia.} El perfil del
+mejor modelo de este trabajo (sensibilidad $0{,}939$, especificidad $0{,}286$)
+es casi idéntico al del RBF-SVM con características congeladas
+de~\cite{albzour2026} (sensibilidad $0{,}938$, especificidad $0{,}318$). Esa
+coincidencia sugiere que el ajuste fino no llegó a modificar sustancialmente
+el \emph{backbone}: el calendario de entrenamiento fue corto (8 épocas de
+cabeza y 12 de ajuste fino, con parada temprana de paciencia 4) por la
+restricción de tiempo del proyecto, y el modelo terminó comportándose como si
+el \emph{backbone} siguiera congelado. Las curvas de la Fig.~\ref{fig:curvas}
+respaldan esa lectura: el ROC-AUC de validación de ambos modelos
+preentrenados seguía creciendo cuando terminó el entrenamiento, de modo que
+el margen de mejora no se agotó. Además, la CNN bajo partición estricta
+quedó con un umbral óptimo de $0{,}01$, señal de una calibración deficiente:
+con el umbral por defecto de $0{,}5$ habría clasificado casi todo como sano.
+
+\textbf{Limitaciones.} La principal es que todos los experimentos se
+ejecutaron con una sola semilla y un único split. Con 73 pacientes y una
+distribución de imágenes por paciente que va de 9 a 757, las diferencias de
+pocas centésimas de AUC están dentro del ruido esperable, como evidencia el
+propio resultado contradictorio de H1 en EfficientNetB0. La validación
+cruzada a nivel de paciente, con varias semillas, es el procedimiento
+adecuado y no se pudo ejecutar dentro del plazo disponible. Tampoco se
+exploraron calendarios de ajuste fino más largos ni recalibración de
+probabilidades, que la comparación con la literatura señala como la vía más
+prometedora de mejora.
+
+%==============================================================================
+\section{Conclusiones}
+%==============================================================================
+
+Este trabajo midió el efecto de la fuga de información por paciente en la
+clasificación de leucemia linfoblástica aguda sobre C-NMC 2019 y, sobre los
+mismos modelos, su generalización a una cohorte externa de 28 pacientes no
+vistos.
+
+La hipótesis H1 se confirma parcialmente: la partición aleatoria por imagen
+infló el ROC-AUC de la CNN en $+0{,}037$, replicando de forma independiente
+el $+0{,}039$ reportado en la literatura, aunque el efecto no resultó medible
+con una sola semilla en EfficientNetB0. La hipótesis H2 se confirma: el
+Transfer Learning superó al modelo base en ambas evaluaciones, con una
+ventaja que crece de $+0{,}015$ a $+0{,}063$ al pasar a la cohorte externa y
+que se traduce en 140 falsos negativos menos.
+
+El hallazgo de mayor alcance, sin embargo, no estaba en las hipótesis
+iniciales: los cuatro modelos perdieron entre $0{,}124$ y $0{,}224$ de
+ROC-AUC frente a pacientes de otra cohorte, incluido el entrenado con el
+protocolo disjunto por paciente, que sobreestimó su desempeño en $0{,}171$.
+La partición correcta es necesaria pero no suficiente. Un trabajo que solo
+corrija la fuga y reporte su resultado interno seguirá publicando una cifra
+optimista en un factor varias veces mayor que el error que acaba de corregir.
+
+Como trabajo futuro, la prioridad es la validación cruzada a nivel de
+paciente con múltiples semillas, que permitiría distinguir efectos reales del
+ruido de muestreo; seguida de calendarios de ajuste fino más extensos, la
+recalibración de probabilidades sobre la cohorte externa y la exploración de
+arquitecturas basadas en atención.
+
+%==============================================================================
+\section*{Disponibilidad de datos y código}
+%==============================================================================
+
+El conjunto C-NMC 2019 es público y está alojado en The Cancer Imaging
+Archive bajo licencia CC~BY~3.0~\cite{mourya2019}; no se emplearon datos de
+pacientes propios ni información identificable. El código, los cuadernos
+ejecutados y los resultados numéricos están disponibles en
+\url{https://github.com/Cardona1903/leucemia-ai}.
+
+%==============================================================================
+\begin{thebibliography}{9}
+
+\bibitem{dechazal2004}
+P.~de Chazal, M.~O'Dwyer y R.~B. Reilly,
+``Automatic classification of heartbeats using ECG morphology and heartbeat
+interval features,''
+\emph{IEEE Trans. Biomed. Eng.}, vol.~51, n.º~7, pp.~1196--1206, 2004.
+
+\bibitem{mourya2019}
+S.~Mourya, S.~Kant, P.~Kumar, A.~Gupta y R.~Gupta,
+``ALL Challenge dataset of ISBI 2019 (C-NMC 2019),''
+The Cancer Imaging Archive, 2019. doi:10.7937/tcia.2019.dc64i46r.
+
+\bibitem{gehlot2020}
+S.~Gehlot, A.~Gupta y R.~Gupta,
+``SDCT-AuxNet$^{\theta}$: DCT augmented stain deconvolutional CNN with
+auxiliary classifier for cancer diagnosis,''
+\emph{Medical Image Analysis}, vol.~61, art.~101661, 2020.
+
+\bibitem{albzour2026}
+N.~Albzour,
+``A leakage-aware comparative benchmark of machine learning, deep learning,
+and transformer models for reliable leukemia detection,''
+arXiv:2606.24944, 2026.
+
+\bibitem{effnet2025}
+``Transfer learning with EfficientNet for accurate leukemia cell
+classification,''
+arXiv:2508.06535, 2025.
+
+\bibitem{tan2019}
+M.~Tan y Q.~V. Le,
+``EfficientNet: Rethinking model scaling for convolutional neural networks,''
+en \emph{Proc. 36th Int. Conf. Machine Learning (ICML)}, 2019, pp.~6105--6114.
+
+\bibitem{deng2009}
+J.~Deng, W.~Dong, R.~Socher, L.-J. Li, K.~Li y L.~Fei-Fei,
+``ImageNet: A large-scale hierarchical image database,''
+en \emph{Proc. IEEE Conf. Computer Vision and Pattern Recognition (CVPR)},
+2009, pp.~248--255.
+
+\end{thebibliography}
+
+\end{document}

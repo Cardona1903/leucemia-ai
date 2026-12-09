@@ -282,6 +282,37 @@ def load_prelim_test(raw_root: str | Path) -> pd.DataFrame:
     return df
 
 
+def subject_disjoint_train_val(
+    df: pd.DataFrame, val_frac: float = 0.15, seed: int = 42
+) -> dict[str, pd.DataFrame]:
+    """Reparte en SOLO entrenamiento y validación, disjunto por paciente.
+
+    Existe para cuando hay un conjunto de prueba externo real (como el test
+    preliminar de C-NMC, con 28 pacientes propios). En ese caso reservar
+    además un test interno desperdicia pacientes de entrenamiento sin aportar
+    nada: la evaluación honesta ya la da la cohorte externa.
+    """
+    if not 0.0 < val_frac < 1.0:
+        raise ValueError(f"val_frac debe estar en (0, 1); recibido {val_frac}")
+
+    _assert_one_label_per_subject(df)
+    subjects = df.groupby("subject_id")["label"].first().reset_index()
+
+    train_ids, val_ids = train_test_split(
+        subjects["subject_id"],
+        test_size=val_frac,
+        stratify=subjects["label"],
+        random_state=seed,
+    )
+    train_ids, val_ids = set(train_ids), set(val_ids)
+    assert train_ids.isdisjoint(val_ids), "Leakage: pacientes compartidos entre train y val."
+
+    return {
+        "train": df[df["subject_id"].isin(train_ids)].reset_index(drop=True),
+        "val": df[df["subject_id"].isin(val_ids)].reset_index(drop=True),
+    }
+
+
 def random_image_split(
     df: pd.DataFrame, val_frac: float = 0.15, test_frac: float = 0.15, seed: int = 42
 ) -> dict[str, pd.DataFrame]:
@@ -334,6 +365,42 @@ def random_image_split(
     return splits
 
 
+AUMENTACIONES = ("geometrica", "tincion")
+
+
+def _capas_aumentacion(tipo: str, seed: int) -> tf.keras.Sequential:
+    """Construye el bloque de aumentación.
+
+    "geometrica" — volteos, rotación, zoom y contraste leve. Cambia la
+        posición y la orientación de la célula, no su color.
+
+    "tincion" — lo anterior más variación de brillo, tono y saturación. La
+        intensidad y el matiz de la tinción de Giemsa varían entre
+        laboratorios, y esa diferencia es una de las causas de que un modelo
+        entrenado en una cohorte falle en otra. Perturbar el color durante el
+        entrenamiento obliga al modelo a apoyarse en la morfología en lugar
+        del tono, que es justo lo que debería hacer.
+
+    Todas las capas operan sobre píxeles en [0, 255].
+    """
+    if tipo not in AUMENTACIONES:
+        raise ValueError(f"Aumentación '{tipo}' desconocida. Opciones: {AUMENTACIONES}")
+
+    capas = [
+        tf.keras.layers.RandomFlip("horizontal_and_vertical", seed=seed),
+        tf.keras.layers.RandomRotation(0.1, seed=seed),
+        tf.keras.layers.RandomZoom(0.1, seed=seed),
+        tf.keras.layers.RandomContrast(0.1, seed=seed),
+    ]
+    if tipo == "tincion":
+        capas += [
+            tf.keras.layers.RandomBrightness(0.15, value_range=(0, 255), seed=seed),
+            tf.keras.layers.RandomHue(0.06, value_range=(0, 255), seed=seed),
+            tf.keras.layers.RandomSaturation(0.25, value_range=(0, 255), seed=seed),
+        ]
+    return tf.keras.Sequential(capas, name=f"aumentacion_{tipo}")
+
+
 def make_dataset(
     df_split: pd.DataFrame,
     img_size: int = 224,
@@ -342,6 +409,8 @@ def make_dataset(
     shuffle: bool | None = None,
     preprocess=None,
     seed: int = 42,
+    cache: bool = False,
+    aumentacion: str = "geometrica",
 ) -> tf.data.Dataset:
     """Construye un tf.data.Dataset a partir de un split (DataFrame con
     columnas filepath/label).
@@ -371,46 +440,61 @@ def make_dataset(
     shuffle : bool | None
         Si es None, se baraja cuando augment=True (el caso típico de train).
         Se puede forzar para separar las dos decisiones.
+    cache : bool
+        Guarda en RAM las imágenes ya decodificadas y redimensionadas, como
+        uint8. Decodificar 450x450 BMP en cada época es lo que domina el
+        tiempo de entrenamiento; cachear lo elimina a partir de la segunda.
+        A 224x224 cada imagen ocupa 150 KB, así que las ~9.000 de
+        entrenamiento caben en 1,4 GB.
+    aumentacion : str
+        "geometrica" (por defecto) o "tincion". Ver `_capas_aumentacion`.
     """
     if shuffle is None:
         shuffle = augment
+
+    # Permutación completa de las filas antes de construir el pipeline: es
+    # gratis y garantiza buena mezcla aunque después el buffer sea acotado.
+    if shuffle:
+        df_split = df_split.sample(frac=1.0, random_state=seed).reset_index(drop=True)
 
     filepaths = df_split["filepath"].astype(str).tolist()
     labels = df_split["label"].astype("int32").tolist()
 
     ds = tf.data.Dataset.from_tensor_slices((filepaths, labels))
 
-    # 1) Barajar las RUTAS (baratas en memoria), nunca las imágenes decodificadas.
-    if shuffle:
-        ds = ds.shuffle(
-            buffer_size=max(len(filepaths), 1), seed=seed, reshuffle_each_iteration=True
-        )
-
-    # 2) Cargar y redimensionar. decode_bmp entrega uint8 y tf.image.resize lo
-    #    convierte a float32 MANTENIENDO el rango [0, 255] (no normaliza).
+    # 1) Cargar y redimensionar. Se guarda como uint8 para que el caché ocupe
+    #    la cuarta parte que en float32.
     def _load(filepath, label):
         image_bytes = tf.io.read_file(filepath)
         image = tf.io.decode_bmp(image_bytes, channels=3)
         image = tf.image.resize(image, [img_size, img_size])
+        image = tf.cast(tf.round(image), tf.uint8)
         image.set_shape([img_size, img_size, 3])
         return image, label
 
     ds = ds.map(_load, num_parallel_calls=tf.data.AUTOTUNE)
 
+    if cache:
+        ds = ds.cache()
+
+    # 2) Barajar. Con caché el buffer guarda imágenes, así que se acota; sin
+    #    caché el barajado va sobre el resultado de la carga, igualmente
+    #    acotado. La permutación inicial del DataFrame cubre la mezcla global.
+    if shuffle:
+        ds = ds.shuffle(
+            buffer_size=min(len(filepaths), 2048), seed=seed,
+            reshuffle_each_iteration=True,
+        )
+
     # 3) Batch antes de augmentar: las capas Random* de Keras son bastante más
     #    rápidas sobre lotes y siguen generando aleatoriedad por muestra.
     ds = ds.batch(batch_size)
+    ds = ds.map(lambda x, y: (tf.cast(x, tf.float32), y),
+                num_parallel_calls=tf.data.AUTOTUNE)
 
     # 4) Augmentación SOLO en train.
     if augment:
-        augmentation = tf.keras.Sequential(
-            [
-                tf.keras.layers.RandomFlip("horizontal_and_vertical", seed=seed),
-                tf.keras.layers.RandomRotation(0.1, seed=seed),
-                tf.keras.layers.RandomZoom(0.1, seed=seed),
-                tf.keras.layers.RandomContrast(0.1, seed=seed),
-            ]
-        )
+        augmentation = _capas_aumentacion(aumentacion, seed)
         ds = ds.map(
             lambda x, y: (augmentation(x, training=True), y),
             num_parallel_calls=tf.data.AUTOTUNE,
