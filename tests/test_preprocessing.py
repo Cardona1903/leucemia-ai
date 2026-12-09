@@ -11,7 +11,9 @@ import tensorflow as tf
 from PIL import Image
 
 from src.data.preprocessing import (
+    _capas_aumentacion,
     random_image_split,
+    subject_disjoint_train_val,
     LABEL_MAP,
     make_dataset,
     parse_subject_id,
@@ -135,6 +137,42 @@ def test_los_dos_protocolos_diferencian_la_fuga():
     assert len(comp_aleatorio) > 0
 
 
+def test_train_val_usa_todos_los_pacientes():
+    """El reparto sin test interno no debe perder ningún paciente: ese era
+    justamente el desperdicio que corrige."""
+    df = _make_synthetic_df()
+    sp = subject_disjoint_train_val(df, val_frac=0.2, seed=42)
+
+    tr = set(sp["train"]["subject_id"])
+    va = set(sp["val"]["subject_id"])
+    assert not (tr & va)
+    assert tr | va == set(df["subject_id"])
+    assert len(sp["train"]) + len(sp["val"]) == len(df)
+
+
+@pytest.mark.parametrize("val_frac", [0.0, 1.0, -0.1, 1.5])
+def test_train_val_rechaza_fracciones_invalidas(val_frac):
+    with pytest.raises(ValueError):
+        subject_disjoint_train_val(_make_synthetic_df(), val_frac=val_frac)
+
+
+def test_aumentacion_tincion_agrega_capas_de_color():
+    geo = _capas_aumentacion("geometrica", seed=1)
+    tin = _capas_aumentacion("tincion", seed=1)
+
+    nombres_tin = {type(c).__name__ for c in tin.layers}
+    nombres_geo = {type(c).__name__ for c in geo.layers}
+
+    assert nombres_geo < nombres_tin, "la de tinción debe ser un superconjunto"
+    assert {"RandomBrightness", "RandomHue", "RandomSaturation"} <= nombres_tin
+    assert not ({"RandomBrightness", "RandomHue", "RandomSaturation"} & nombres_geo)
+
+
+def test_aumentacion_desconocida_falla():
+    with pytest.raises(ValueError, match="desconocida"):
+        _capas_aumentacion("inventada", seed=1)
+
+
 @pytest.fixture
 def df_imagenes(tmp_path):
     """Crea 8 BMP diminutos en disco y devuelve el DataFrame que los indexa."""
@@ -183,3 +221,13 @@ def test_val_es_determinista_y_train_no(df_imagenes):
     tr_a = next(iter(ds_train))[0]
     tr_b = next(iter(ds_train))[0]
     assert not np.allclose(tr_a.numpy(), tr_b.numpy())
+
+
+def test_cache_no_altera_el_contenido(df_imagenes):
+    """Cachear es una optimización de velocidad: el resultado debe ser
+    idéntico bit a bit al de no cachear."""
+    sin = next(iter(make_dataset(df_imagenes, 64, 8, augment=False,
+                                 preprocess=None, cache=False)))[0].numpy()
+    con = next(iter(make_dataset(df_imagenes, 64, 8, augment=False,
+                                 preprocess=None, cache=True)))[0].numpy()
+    assert np.array_equal(sin, con)
