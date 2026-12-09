@@ -2,11 +2,12 @@
 %  Proyecto final · Deep Learning
 %  Compilar en Overleaf con pdfLaTeX. Plantilla IEEE a doble columna.
 %
-%  ANTES DE ENTREGAR:
-%   1. Completar la afiliación marcada con <<...>> en \author.
-%   2. Subir a Overleaf, junto a este .tex, las tres figuras de esta carpeta:
-%      curvas_auc.png, roc_externo.png, ablacion.png
-%   3. Compilar con pdfLaTeX dos veces (para las referencias cruzadas).
+%  CÓMO COMPILARLO:
+%   1. Subir a Overleaf, junto a este .tex, las CUATRO figuras de esta carpeta:
+%      curvas_auc.png, roc_externo.png, ablacion.png, por_paciente.png
+%   2. Compilar con pdfLaTeX dos veces (para las referencias cruzadas).
+%   3. Si pasara de 6 páginas, borrar el bloque marcado VÁLVULA DE ESCAPE
+%      en la sección de Resultados.
 %==============================================================================
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
@@ -23,12 +24,12 @@
 
 \begin{document}
 
-\title{Fuga de información por paciente y generalización entre cohortes
-en la clasificación de leucemia linfoblástica aguda mediante aprendizaje profundo}
+\title{Partir bien los datos no basta: cuánto pierde un detector
+de leucemia linfoblástica aguda al cambiar de cohorte}
 
 \author{\IEEEauthorblockN{Carlos Daniel Cardona Acosta}
 \IEEEauthorblockA{Semillero de Inteligencia Artificial y Deep Learning\\
-<<Ingeniería en Sistemas y Computación / Universidad de Caldas>>\\
+Ingeniería en Sistemas y Computación, Universidad de Caldas\\
 Manizales, Colombia\\
 carlos.cardona28426@ucaldas.edu.co}}
 
@@ -69,12 +70,17 @@ transfer learning, generalización entre cohortes, C-NMC 2019
 %==============================================================================
 
 La leucemia linfoblástica aguda es el cáncer más frecuente en la población
-pediátrica, y su diagnóstico temprano depende de la identificación de
-linfoblastos en frotis de sangre periférica, una tarea que exige personal
-especializado y que resulta difícil incluso para observadores entrenados,
-porque las células leucémicas y las células normales son morfológicamente
-muy parecidas. Esa dificultad explica el interés en automatizarla con redes
-neuronales convolucionales.
+pediátrica, y entre el 85\,\% y el 90\,\% de los niños que la padecen se curan con
+los tratamientos actuales. Para el resto, la inmunoterapia con linfocitos T de
+receptor quimérico ha producido remisiones duraderas desde el primer caso pediátrico
+tratado en 2012. En ambos escenarios, sin embargo, cada decisión clínica
+—diagnóstico inicial, detección de recaída, confirmación de remisión— parte del mismo
+acto: identificar linfoblastos en un frotis de sangre periférica. Es una tarea que
+exige personal especializado y que resulta difícil incluso para observadores
+entrenados, porque las células leucémicas y las normales son morfológicamente muy
+parecidas. Esa dificultad, sumada a la escasez de especialistas fuera de los centros
+de referencia, explica el interés en automatizarla con redes neuronales
+convolucionales.
 
 La literatura sobre el conjunto C-NMC 2019 reporta con frecuencia métricas
 muy altas, en ocasiones cercanas al 99\,\% de exactitud. El problema es que
@@ -626,11 +632,14 @@ trabajo que solo corrija la fuga y reporte su resultado interno seguirá
 publicando una cifra optimista en un factor varias veces mayor que el error
 que acaba de corregir.
 
-El desglose por sujeto precisa la naturaleza de esa caída: ningún paciente sano de la
-cohorte externa supera el $40$~\% de aciertos y ninguno con ALL baja del $85$~\%, y la
-probabilidad media predicha excede la prevalencia real en $0{,}215$. El fallo no es
-ruido disperso entre células, sino un desplazamiento sistemático de la salida del
-modelo al cambiar de cohorte.
+El desglose por sujeto precisa la naturaleza de esa caída y, con ella, la vía de
+solución: ningún paciente sano de la cohorte externa supera el $40$~\% de aciertos y
+ninguno con ALL baja del $85$~\%, y la probabilidad media predicha excede la
+prevalencia real en $0{,}215$. La degradación no es ruido disperso entre células, sino
+un desplazamiento sistemático y direccional de la salida del modelo. Un fallo con esa
+estructura es corregible: una recalibración sobre un conjunto pequeño y etiquetado de
+la cohorte de destino ataca directamente ese sesgo y resulta mucho más barata que
+reentrenar.
 
 Como trabajo futuro, la prioridad es la validación cruzada a nivel de paciente con
 múltiples semillas, que permitiría distinguir efectos reales del ruido de muestreo;
