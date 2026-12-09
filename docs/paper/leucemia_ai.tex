@@ -28,7 +28,7 @@ en la clasificación de leucemia linfoblástica aguda mediante aprendizaje profu
 
 \author{\IEEEauthorblockN{Carlos Daniel Cardona Acosta}
 \IEEEauthorblockA{Semillero de Inteligencia Artificial y Deep Learning\\
-<<Programa / Universidad>>\\
+<<Ingeniería en Sistemas y Computación / Universidad de Caldas>>\\
 Manizales, Colombia\\
 carlos.cardona28426@ucaldas.edu.co}}
 
@@ -408,6 +408,9 @@ modelo base deja pasar 215 casos de leucemia y el preentrenado 75, es decir,
 robusto al cambio de cohorte, con una caída promedio de $0{,}147$ frente a
 $0{,}221$ de la CNN.
 
+% >>>>> VÁLVULA DE ESCAPE: si en Overleaf el documento pasa de 6 páginas,
+% >>>>> borra esta subsección entera (hasta la línea <<<<< FIN). Es lo más
+% >>>>> prescindible: la comparación con la literatura se retoma en la Discusión.
 \subsection{Comparación con el estado del arte}
 
 Sobre la misma cohorte externa, Albzour~\cite{albzour2026} reporta
@@ -416,6 +419,7 @@ EfficientNet-B1. Los modelos del presente trabajo quedan por debajo: el mejor
 alcanza $0{,}755$, situándose en el rango de los clasificadores de
 características congeladas de ese estudio (RBF-SVM, $0{,}781$; LightGBM,
 $0{,}744$) y no en el de sus redes ajustadas.
+% <<<<< FIN DE LA VÁLVULA DE ESCAPE
 
 \subsection{Experimentos adicionales: más pacientes y ablación de color}
 
@@ -481,6 +485,40 @@ alcanza un ROC-AUC de $0{,}913$ sobre un conjunto de validación de once pacient
 partición disjunta por sujeto —un protocolo sin objeciones metodológicas— y $0{,}753$
 sobre pacientes de otra cohorte. Los mismos pesos, una diferencia de $0{,}160$.
 
+\subsection{Estructura del error en la cohorte externa}
+\label{sec:estructura}
+
+Las métricas agregadas no dicen si el error se reparte entre las imágenes o se
+concentra en pacientes concretos. Al desagregar las predicciones de M1 por sujeto
+(Fig.~\ref{fig:porpaciente}) aparece una separación completa y en el sentido
+equivocado: los trece pacientes con ALL se clasifican correctamente entre el
+$85{,}4$~\% y el $100$~\% de las veces (mediana $0{,}986$), mientras que los quince
+pacientes sanos no superan en ningún caso el $40$~\% (mediana $0{,}211$). No hay un
+solo sujeto que cruce esa frontera. El error no es ruido de muestreo repartido entre
+células: en esta cohorte el modelo asigna la clase ALL a prácticamente todo.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{por_paciente.png}
+\caption{Proporción de imágenes correctamente clasificadas por M1 para cada uno de
+los 28 pacientes de la cohorte externa. Los trece sujetos con ALL (rojo) quedan por
+encima de $0{,}85$ y los quince sanos (azul) por debajo de $0{,}40$, sin
+solapamiento.}
+\label{fig:porpaciente}
+\end{figure*}
+
+Un segundo análisis explica el mecanismo. El ROC-AUC solo evalúa el ordenamiento de
+las predicciones y es invariante a transformaciones monótonas, de modo que no detecta
+un desplazamiento sistemático de la probabilidad. Sobre la cohorte externa, la
+probabilidad media que predice M1 es $0{,}868$ frente a una prevalencia real de
+$0{,}653$, un sesgo de $+0{,}215$; cinco de los seis modelos entrenados presentan un
+sesgo positivo de entre $+0{,}167$ y $+0{,}215$, y el restante —la CNN con partición
+disjunta— se desvía en sentido contrario ($-0{,}486$, con una puntuación de Brier de
+$0{,}478$). Por deciles de probabilidad predicha, en el decil en que M1 anuncia
+$0{,}885$ solo el $51{,}9$~\% de las imágenes corresponden realmente a ALL. La
+probabilidad que el modelo devuelve no es interpretable como tal fuera de su cohorte
+de origen.
+
 %==============================================================================
 \section{Discusión}
 %==============================================================================
@@ -504,16 +542,26 @@ necesario, pero quien solo corrija la partición seguirá reportando una cifra
 optimista. La implicación práctica es que la validación externa no debería
 tratarse como un extra opcional.
 
-\textbf{La especificidad no transfiere.} En la cohorte externa la
-especificidad se desploma a valores de entre $0{,}286$ y $0{,}420$, frente a
-$0{,}585$--$0{,}819$ en la evaluación interna: los modelos sobrepredicen la
-clase maligna. Los umbrales elegidos sobre validación dejan de ser adecuados
-al cambiar la cohorte. No se reajustaron mirando el conjunto externo porque
-hacerlo sería precisamente el tipo de contaminación metodológica que este
-trabajo estudia. Vale la pena señalar que el mismo patrón aparece en la
-literatura: los clasificadores de características congeladas
-de~\cite{albzour2026} registran especificidades de $0{,}306$ y $0{,}318$ sobre
-esta misma cohorte.
+\textbf{La especificidad no transfiere.} En la cohorte externa la especificidad se
+desploma a valores de entre $0{,}286$ y $0{,}420$, frente a $0{,}585$--$0{,}819$ en la
+evaluación interna: los modelos sobrepredicen la clase maligna. Los umbrales elegidos
+sobre validación dejan de ser adecuados al cambiar la cohorte, y no se reajustaron
+mirando el conjunto externo porque hacerlo sería el tipo de contaminación que este
+trabajo estudia. El mismo patrón aparece en la literatura: los clasificadores de
+características congeladas de~\cite{albzour2026} registran especificidades de
+$0{,}306$ y $0{,}318$ sobre esta misma cohorte.
+
+\textbf{El desplazamiento es de calibración, no solo de ordenamiento.} Los resultados
+de la Sección~\ref{sec:estructura} acotan la naturaleza del problema. Un ROC-AUC de
+$0{,}753$ indica que el modelo conserva cierta capacidad de ordenar los casos, pero el
+sesgo de $+0{,}215$ en la probabilidad media y la separación completa por paciente
+muestran que lo que se desplaza al cambiar de cohorte es la escala de la salida, no
+solo su poder discriminante. Esto tiene dos consecuencias. La primera es que reportar
+únicamente el ROC-AUC oculta un modo de fallo relevante: la métrica es invariante a
+transformaciones monótonas y por construcción no puede detectar este desplazamiento.
+La segunda es práctica: una recalibración sobre un pequeño conjunto etiquetado de la
+cohorte de destino es mucho más barata que reentrenar y ataca directamente este sesgo,
+por lo que es la vía de mejora más prometedora que identifican estos resultados.
 
 \textbf{Por qué los modelos quedan por debajo de la referencia.} El perfil del mejor
 modelo (sensibilidad $0{,}939$, especificidad $0{,}286$) es casi idéntico al del
@@ -523,9 +571,7 @@ experimento ampliado descarta, sin embargo, que la causa fuera un presupuesto de
 épocas insuficiente: con una tasa de aprendizaje tres veces mayor el modelo alcanza su
 máximo tres épocas después de descongelar y a partir de ahí se deteriora. El límite no
 es el tiempo de entrenamiento, sino la combinación de pocos pacientes y una única
-configuración de ajuste fino explorada. Además, la CNN bajo partición estricta
-quedó con un umbral óptimo de $0{,}01$, señal de una calibración deficiente:
-con el umbral por defecto de $0{,}5$ habría clasificado casi todo como sano.
+configuración de ajuste fino explorada.
 
 \textbf{El color no era un atajo, sino señal.} El resultado de M2 admite una lectura
 que contradice la intuición de partida. Si el modelo se apoyara en el tono de la
@@ -579,6 +625,12 @@ cumplió $0{,}753$. La partición correcta es necesaria pero no suficiente. Un
 trabajo que solo corrija la fuga y reporte su resultado interno seguirá
 publicando una cifra optimista en un factor varias veces mayor que el error
 que acaba de corregir.
+
+El desglose por sujeto precisa la naturaleza de esa caída: ningún paciente sano de la
+cohorte externa supera el $40$~\% de aciertos y ninguno con ALL baja del $85$~\%, y la
+probabilidad media predicha excede la prevalencia real en $0{,}215$. El fallo no es
+ruido disperso entre células, sino un desplazamiento sistemático de la salida del
+modelo al cambiar de cohorte.
 
 Como trabajo futuro, la prioridad es la validación cruzada a nivel de paciente con
 múltiples semillas, que permitiría distinguir efectos reales del ruido de muestreo;
