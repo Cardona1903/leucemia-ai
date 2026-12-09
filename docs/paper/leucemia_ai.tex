@@ -4,9 +4,9 @@
 %
 %  ANTES DE ENTREGAR:
 %   1. Completar la afiliación marcada con <<...>> en \author.
-%   2. Subir a Overleaf las figuras desde Drive (Leucemia-AI/resultados/):
-%      curvas_auc.png, roc_externo.png, matrices_externo.png
-%   3. Revisar que la bibliografía conserve los datos de las citas.
+%   2. Subir a Overleaf, junto a este .tex, las tres figuras de esta carpeta:
+%      curvas_auc.png, roc_externo.png, ablacion.png
+%   3. Compilar con pdfLaTeX dos veces (para las referencias cruzadas).
 %==============================================================================
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
@@ -111,17 +111,13 @@ ajuste fino parcial superará a la CNN entrenada desde cero en ROC-AUC.
 
 \subsection{Contribuciones}
 
-\begin{enumerate}
-\item Una medición del efecto de la fuga por paciente sobre dos familias de
-      modelos, bajo condiciones idénticas de arquitectura, hiperparámetros y
-      semilla, donde lo único que cambia es el protocolo de partición.
-\item La evaluación de los cuatro modelos resultantes sobre una \emph{misma}
-      cohorte externa de 28 pacientes no vistos, lo que permite separar el
-      efecto del protocolo de partición del efecto del cambio de cohorte.
-\item Evidencia de que la partición disjunta por paciente, pese a ser el
-      protocolo correcto, sigue sobreestimando el desempeño de forma
-      sustancial cuando el modelo se enfrenta a pacientes de otra cohorte.
-\end{enumerate}
+Se mide el efecto de la fuga por paciente sobre dos familias de modelos bajo
+condiciones idénticas de arquitectura, hiperparámetros y semilla, donde lo único
+que cambia es el protocolo de partición; se evalúan los modelos resultantes sobre
+una \emph{misma} cohorte externa de 28 pacientes no vistos, lo que separa el efecto
+del protocolo del efecto del cambio de cohorte; y se aporta evidencia de que la
+partición disjunta por paciente, pese a ser el protocolo correcto, sigue
+sobreestimando el desempeño de forma sustancial.
 
 %==============================================================================
 \section{Estado del arte}
@@ -208,8 +204,10 @@ ambas con proporciones 70/15/15 y semilla fija.
 \textbf{Protocolo A --- disjunto por paciente.} Los sujetos se agrupan por su
 identificador, extraído del nombre de archivo, y se reparten estratificando
 por clase a nivel de sujeto. Ningún paciente aparece en más de un conjunto;
-tres aserciones en el código lo verifican en tiempo de ejecución. El
-resultado se muestra en la Tabla~\ref{tab:splits}.
+tres aserciones en el código lo verifican en tiempo de ejecución. El reparto
+resultante es de 51 pacientes y 7.768 imágenes para entrenamiento,
+11 y 1.190 para validación, y 11 y 1.703 para prueba, con una proporción de
+clase positiva de $69{,}3\,\%$, $70{,}2\,\%$ y $62{,}0\,\%$ respectivamente.
 
 \textbf{Protocolo B --- aleatorio por imagen.} Todas las imágenes se barajan y
 reparten estratificando por clase, sin considerar el paciente. Esta partición
@@ -217,21 +215,6 @@ contiene fuga por diseño: en la ejecución realizada, el 100\,\% de los
 pacientes presentes en el conjunto de prueba aparece también en el de
 entrenamiento.
 
-\begin{table}[t]
-\caption{Partición disjunta por paciente (protocolo A)}
-\label{tab:splits}
-\centering
-\small
-\begin{tabular}{lrrr}
-\toprule
-Conjunto & Pac. & Imágenes & \% positivo \\
-\midrule
-Entrenamiento & 51 & 7.768 & 69{,}3 \\
-Validación    & 11 & 1.190 & 70{,}2 \\
-Prueba        & 11 & 1.703 & 62{,}0 \\
-\bottomrule
-\end{tabular}
-\end{table}
 
 Conviene subrayar una diferencia entre ambos protocolos que resulta relevante
 en la discusión: el protocolo A entrena con 51 pacientes y 7.768 imágenes,
@@ -266,17 +249,12 @@ normalización por lotes del \emph{backbone} se mantuvieron congeladas incluso
 dentro del rango descongelado, para que no recalculasen sus estadísticas con
 lotes pequeños y desestabilizasen los pesos preentrenados.
 
-\subsection{Normalización dependiente de la arquitectura}
-
-Un detalle de implementación con consecuencias medibles: cada arquitectura
-espera un rango de entrada distinto. La implementación de EfficientNet en
-Keras incorpora su propia capa de normalización y espera píxeles en
-$[0,255]$, de modo que su función \texttt{preprocess\_input} no realiza
-ninguna operación. Normalizar a $[0,1]$ en el canal de datos, como suele
-hacerse por defecto, produce una doble normalización que degrada el
-desempeño sin lanzar ningún error. Para evitarlo, el canal de datos entrega
-siempre imágenes en $[0,255]$ y la normalización se define dentro de cada
-modelo como su primera capa.
+Un detalle de implementación con consecuencias medibles: cada arquitectura espera un
+rango de entrada distinto —EfficientNet normaliza internamente y espera $[0,255]$,
+mientras que ResNet50 exige su \texttt{preprocess\_input}—, y normalizar también en el
+canal de datos produce una doble normalización que degrada el desempeño sin lanzar
+ningún error. Por eso el canal entrega siempre $[0,255]$ y cada modelo define su
+normalización como primera capa.
 
 \subsection{Métricas}
 
@@ -378,43 +356,28 @@ medible con una sola ejecución en EfficientNetB0.
 \subsection{Evaluación sobre la cohorte externa}
 
 La Tabla~\ref{tab:externo} muestra el desempeño de los mismos cuatro modelos,
-sin reentrenar, sobre las 1.867 imágenes de los 28 pacientes no vistos.
+sin reentrenar, sobre las 1.867 imágenes de los 28 pacientes no vistos, junto a la
+caída respecto de su propia evaluación interna.
 
 \begin{table}[t]
-\caption{Desempeño sobre la cohorte externa (28 pacientes no vistos)}
+\caption{Cohorte externa (28 pacientes no vistos) y caída respecto del test interno}
 \label{tab:externo}
 \centering
 \footnotesize
-\setlength{\tabcolsep}{3.5pt}
-\begin{tabular}{llrrrrr}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular}{llrrrrrr}
 \toprule
-Modelo & Part. & Sens. & Espec. & F1 & AUC & FN \\
+Modelo & Part. & Sens. & Espec. & F1 & AUC & Caída & FN \\
 \midrule
-CNN      & A & 0{,}824 & 0{,}420 & 0{,}773 & 0{,}677 & 215 \\
-EffNetB0 & A & 0{,}939 & 0{,}286 & 0{,}810 & 0{,}740 & \textbf{75} \\
-CNN      & B & 0{,}906 & 0{,}350 & 0{,}805 & 0{,}709 & 115 \\
-EffNetB0 & B & 0{,}928 & 0{,}315 & 0{,}810 & \textbf{0{,}755} & 88 \\
+CNN      & A & 0{,}824 & 0{,}420 & 0{,}773 & 0{,}677 & $-0{,}219$ & 215 \\
+EffNetB0 & A & 0{,}939 & 0{,}286 & 0{,}810 & 0{,}740 & $-0{,}171$ & \textbf{75} \\
+CNN      & B & 0{,}906 & 0{,}350 & 0{,}805 & 0{,}709 & $-0{,}224$ & 115 \\
+EffNetB0 & B & 0{,}928 & 0{,}315 & 0{,}810 & \textbf{0{,}755} & $-0{,}124$ & 88 \\
 \bottomrule
 \end{tabular}
 \\[2pt]
-{\scriptsize FN: falsos negativos sobre 1.219 casos ALL}
-\end{table}
-
-\begin{table}[t]
-\caption{Caída del ROC-AUC entre la evaluación interna y la externa}
-\label{tab:caida}
-\centering
-\small
-\begin{tabular}{llrrr}
-\toprule
-Modelo & Part. & Interno & Externo & Caída \\
-\midrule
-CNN      & A & 0{,}896 & 0{,}677 & $-0{,}219$ \\
-EffNetB0 & A & 0{,}910 & 0{,}740 & $-0{,}171$ \\
-CNN      & B & 0{,}932 & 0{,}709 & $-0{,}224$ \\
-EffNetB0 & B & 0{,}879 & 0{,}755 & $-0{,}124$ \\
-\bottomrule
-\end{tabular}
+{\scriptsize «Caída» = AUC externo $-$ AUC del test interno (Tabla~\ref{tab:interno}).
+FN sobre 1.219 casos ALL.}
 \end{table}
 
 El resultado es inequívoco: los cuatro modelos pierden entre $0{,}124$ y
@@ -454,6 +417,70 @@ alcanza $0{,}755$, situándose en el rango de los clasificadores de
 características congeladas de ese estudio (RBF-SVM, $0{,}781$; LightGBM,
 $0{,}744$) y no en el de sus redes ajustadas.
 
+\subsection{Experimentos adicionales: más pacientes y ablación de color}
+
+Los resultados anteriores sugerían dos vías de mejora. La primera: el protocolo A
+entrenaba con 51 pacientes porque reservaba 11 para un test interno que, existiendo una
+cohorte externa, es prescindible; eliminarlo permite entrenar con 62. La segunda: si la
+caída de especificidad se debe a que el modelo se apoya en el tono de la tinción,
+perturbar el color durante el entrenamiento debería ayudar. De ahí una tercera
+hipótesis:
+
+\textbf{H3.} Perturbar brillo, tono y saturación durante el entrenamiento mejorará el
+ROC-AUC sobre la cohorte externa, al forzar al modelo a apoyarse en la morfología
+celular en lugar del color.
+
+Se entrenaron dos modelos EfficientNetB0 idénticos en arquitectura, calendario, semilla
+y partición (62 pacientes de entrenamiento, 11 de validación), con un presupuesto
+ampliado a 35 épocas y una tasa de aprendizaje de ajuste fino de $3\times10^{-5}$ en
+lugar de $10^{-5}$. M1 aplica solo aumentación geométrica; M2 añade perturbación de
+brillo ($\pm15\,\%$), tono ($\pm0{,}06$) y saturación ($\pm25\,\%$).
+
+\begin{table}[t]
+\caption{Experimentos adicionales sobre la cohorte externa}
+\label{tab:ablacion}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{llrrrr}
+\toprule
+Modelo & Aumentación & Pac. & Sens. & Espec. & AUC \\
+\midrule
+Mejor de Tabla~\ref{tab:externo} & geométrica & 73 & 0{,}928 & 0{,}315 & \textbf{0{,}755} \\
+M1 & geométrica & 62 & 0{,}954 & 0{,}255 & 0{,}753 \\
+M2 & + tinción & 62 & 0{,}953 & 0{,}151 & 0{,}666 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{ablacion.png}
+\caption{Izquierda: ROC-AUC de validación de M1 y M2; la línea discontinua marca el
+inicio del ajuste fino y los puntos, el máximo. Ambos modelos alcanzan su mejor punto
+tres épocas después de descongelar el \emph{backbone} y después se deterioran. Derecha:
+el mismo modelo evaluado sobre su conjunto de validación y sobre la cohorte externa.}
+\label{fig:ablacion}
+\end{figure}
+
+Ninguna de las dos vías funcionó (Tabla~\ref{tab:ablacion}). M1 obtuvo $0{,}753$,
+indistinguible del mejor modelo previo ($0{,}755$); los once pacientes adicionales de
+entrenamiento no se tradujeron en mejor generalización. Y M2 fue claramente
+\emph{peor}: la perturbación de color costó $0{,}086$ de ROC-AUC y $0{,}103$ de
+especificidad. \textbf{H3 queda refutada.}
+
+La Fig.~\ref{fig:ablacion} muestra además que el presupuesto de épocas tampoco era el
+factor limitante, en contra de lo que sugerían las curvas de la Fig.~\ref{fig:curvas}.
+Con la tasa de aprendizaje mayor, el ROC-AUC de validación alcanza su máximo en la
+tercera época del ajuste fino y luego desciende; la parada temprana se activó en la
+novena y restauró los pesos del máximo. Los modelos no se quedaban cortos de
+entrenamiento: se sobreajustaban.
+
+El panel derecho de esa figura condensa el resultado central de este trabajo. M1
+alcanza un ROC-AUC de $0{,}913$ sobre un conjunto de validación de once pacientes con
+partición disjunta por sujeto —un protocolo sin objeciones metodológicas— y $0{,}753$
+sobre pacientes de otra cohorte. Los mismos pesos, una diferencia de $0{,}160$.
+
 %==============================================================================
 \section{Discusión}
 %==============================================================================
@@ -488,20 +515,29 @@ literatura: los clasificadores de características congeladas
 de~\cite{albzour2026} registran especificidades de $0{,}306$ y $0{,}318$ sobre
 esta misma cohorte.
 
-\textbf{Por qué los modelos quedan por debajo de la referencia.} El perfil del
-mejor modelo de este trabajo (sensibilidad $0{,}939$, especificidad $0{,}286$)
-es casi idéntico al del RBF-SVM con características congeladas
-de~\cite{albzour2026} (sensibilidad $0{,}938$, especificidad $0{,}318$). Esa
-coincidencia sugiere que el ajuste fino no llegó a modificar sustancialmente
-el \emph{backbone}: el calendario de entrenamiento fue corto (8 épocas de
-cabeza y 12 de ajuste fino, con parada temprana de paciencia 4) por la
-restricción de tiempo del proyecto, y el modelo terminó comportándose como si
-el \emph{backbone} siguiera congelado. Las curvas de la Fig.~\ref{fig:curvas}
-respaldan esa lectura: el ROC-AUC de validación de ambos modelos
-preentrenados seguía creciendo cuando terminó el entrenamiento, de modo que
-el margen de mejora no se agotó. Además, la CNN bajo partición estricta
+\textbf{Por qué los modelos quedan por debajo de la referencia.} El perfil del mejor
+modelo (sensibilidad $0{,}939$, especificidad $0{,}286$) es casi idéntico al del
+RBF-SVM con características congeladas de~\cite{albzour2026} ($0{,}938$ y $0{,}318$),
+lo que sugiere que el ajuste fino no llegó a transformar el \emph{backbone}. El
+experimento ampliado descarta, sin embargo, que la causa fuera un presupuesto de
+épocas insuficiente: con una tasa de aprendizaje tres veces mayor el modelo alcanza su
+máximo tres épocas después de descongelar y a partir de ahí se deteriora. El límite no
+es el tiempo de entrenamiento, sino la combinación de pocos pacientes y una única
+configuración de ajuste fino explorada. Además, la CNN bajo partición estricta
 quedó con un umbral óptimo de $0{,}01$, señal de una calibración deficiente:
 con el umbral por defecto de $0{,}5$ habría clasificado casi todo como sano.
+
+\textbf{El color no era un atajo, sino señal.} El resultado de M2 admite una lectura
+que contradice la intuición de partida. Si el modelo se apoyara en el tono de la
+tinción como atajo espurio, perturbarlo debería perjudicar poco dentro de la cohorte y
+ayudar fuera de ella. Ocurrió lo contrario: M2 empeoró también en validación ($0{,}876$
+frente a $0{,}913$ de M1), es decir, en la misma cohorte en que se entrenó. Eso sugiere
+que la intensidad y el matiz de la tinción de Giemsa llevan \textbf{información
+diagnóstica real} —reflejan la densidad de cromatina y la basofilia citoplasmática, que son
+criterios morfológicos legítimos— y que destruirla elimina señal útil, no solo un
+sesgo. La aumentación de color es una técnica estándar en histopatología de campo
+amplio; estos resultados indican que no se traslada sin más a la citología de célula
+única, donde el objeto de interés ocupa casi todo el encuadre.
 
 \textbf{Limitaciones.} La principal es que todos los experimentos se
 ejecutaron con una sola semilla y un único split. Con 73 pacientes y una
@@ -510,9 +546,8 @@ pocas centésimas de AUC están dentro del ruido esperable, como evidencia el
 propio resultado contradictorio de H1 en EfficientNetB0. La validación
 cruzada a nivel de paciente, con varias semillas, es el procedimiento
 adecuado y no se pudo ejecutar dentro del plazo disponible. Tampoco se
-exploraron calendarios de ajuste fino más largos ni recalibración de
-probabilidades, que la comparación con la literatura señala como la vía más
-prometedora de mejora.
+exploró la recalibración de probabilidades sobre la cohorte de destino, que
+los resultados externos señalan como la vía más prometedora de mejora.
 
 %==============================================================================
 \section{Conclusiones}
@@ -529,30 +564,32 @@ el $+0{,}039$ reportado en la literatura, aunque el efecto no resultó medible
 con una sola semilla en EfficientNetB0. La hipótesis H2 se confirma: el
 Transfer Learning superó al modelo base en ambas evaluaciones, con una
 ventaja que crece de $+0{,}015$ a $+0{,}063$ al pasar a la cohorte externa y
-que se traduce en 140 falsos negativos menos.
+que se traduce en 140 falsos negativos menos. La hipótesis H3 se refuta: la
+aumentación de color no mejoró la generalización, sino que costó $0{,}086$ de
+ROC-AUC, y empeoró el desempeño también dentro de la cohorte de
+entrenamiento, lo que indica que el color de la tinción aporta señal
+diagnóstica y no solo un atajo espurio.
 
 El hallazgo de mayor alcance, sin embargo, no estaba en las hipótesis
-iniciales: los cuatro modelos perdieron entre $0{,}124$ y $0{,}224$ de
-ROC-AUC frente a pacientes de otra cohorte, incluido el entrenado con el
-protocolo disjunto por paciente, que sobreestimó su desempeño en $0{,}171$.
-La partición correcta es necesaria pero no suficiente. Un trabajo que solo
-corrija la fuga y reporte su resultado interno seguirá publicando una cifra
-optimista en un factor varias veces mayor que el error que acaba de corregir.
+iniciales: los seis modelos entrenados perdieron entre $0{,}124$ y $0{,}224$
+de ROC-AUC frente a pacientes de otra cohorte, incluido el entrenado con el
+protocolo disjunto por paciente, que sobreestimó su desempeño en $0{,}171$;
+el mejor modelo del experimento ampliado prometía $0{,}913$ en validación y
+cumplió $0{,}753$. La partición correcta es necesaria pero no suficiente. Un
+trabajo que solo corrija la fuga y reporte su resultado interno seguirá
+publicando una cifra optimista en un factor varias veces mayor que el error
+que acaba de corregir.
 
-Como trabajo futuro, la prioridad es la validación cruzada a nivel de
-paciente con múltiples semillas, que permitiría distinguir efectos reales del
-ruido de muestreo; seguida de calendarios de ajuste fino más extensos, la
-recalibración de probabilidades sobre la cohorte externa y la exploración de
-arquitecturas basadas en atención.
+Como trabajo futuro, la prioridad es la validación cruzada a nivel de paciente con
+múltiples semillas, que permitiría distinguir efectos reales del ruido de muestreo;
+seguida de la recalibración de probabilidades sobre la cohorte de destino y de la
+exploración de arquitecturas basadas en atención.
 
-%==============================================================================
 \section*{Disponibilidad de datos y código}
-%==============================================================================
 
-El conjunto C-NMC 2019 es público y está alojado en The Cancer Imaging
-Archive bajo licencia CC~BY~3.0~\cite{mourya2019}; no se emplearon datos de
-pacientes propios ni información identificable. El código, los cuadernos
-ejecutados y los resultados numéricos están disponibles en
+C-NMC 2019 es público, anonimizado y está en The Cancer Imaging Archive bajo licencia
+CC~BY~3.0~\cite{mourya2019}; no se emplearon datos de pacientes propios. El código, los
+cuadernos ejecutados y los resultados están en
 \url{https://github.com/Cardona1903/leucemia-ai}.
 
 %==============================================================================
