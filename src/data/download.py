@@ -62,13 +62,28 @@ def download_dataset(dataset_slug: str, dest: Path) -> None:
     print("Descarga y descompresión completas.")
 
 
+def _subset_key(relative_parts: tuple[str, ...]) -> str:
+    """Identifica a cuál subconjunto oficial pertenece una ruta.
+
+    No sirve tomar simplemente el primer nivel: el mirror de Kaggle envuelve
+    todo dentro de una carpeta `C-NMC_Leukemia/`, así que el primer nivel es
+    siempre el mismo para las 15.114 imágenes y la verificación contra TCIA
+    no encontraría nunca `training_data`, `validation_data` ni `testing_data`.
+    Aquí se busca el nombre del subconjunto en cualquier nivel de la ruta.
+    """
+    for parte in relative_parts:
+        if parte.lower() in OFFICIAL_COUNTS:
+            return parte.lower()
+    return relative_parts[0] if relative_parts else "(raíz)"
+
+
 def count_images_by_fold_and_class(root: Path) -> dict[str, dict[str, int]]:
     """Recorre `root` recursivamente y cuenta imágenes agrupadas por
-    carpeta de primer/segundo nivel (fold) y por subcarpeta de clase.
+    subconjunto oficial y por subcarpeta de clase.
 
     No asume una estructura fija: si el mirror organiza las carpetas de
-    forma distinta a la esperada, igual cuenta imágenes por carpeta padre
-    inmediata, para que la tabla impresa refleje la estructura real.
+    forma distinta a la esperada, cae de vuelta al primer nivel de la ruta,
+    para que la tabla impresa refleje la estructura real.
     """
     counts: dict[str, dict[str, int]] = defaultdict(lambda: defaultdict(int))
 
@@ -78,7 +93,7 @@ def count_images_by_fold_and_class(root: Path) -> dict[str, dict[str, int]]:
     for path in root.rglob("*"):
         if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
             relative_parts = path.relative_to(root).parts
-            fold_key = relative_parts[0] if len(relative_parts) >= 1 else "(raíz)"
+            fold_key = _subset_key(relative_parts)
             class_key = relative_parts[-2] if len(relative_parts) >= 2 else "(sin subcarpeta)"
             counts[fold_key][class_key] += 1
 

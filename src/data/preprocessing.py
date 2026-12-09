@@ -202,6 +202,86 @@ def subject_disjoint_split(
     }
 
 
+def load_prelim_test(raw_root: str | Path) -> pd.DataFrame:
+    """Carga el TEST PRELIMINAR del reto (`validation_data`) con sus etiquetas.
+
+    Es el único conjunto de test de C-NMC 2019 con etiquetas públicas: 1.867
+    imágenes de 28 pacientes que no están en `training_data`. Sirve como
+    conjunto de prueba EXTERNO, independiente de cómo se haya partido el
+    conjunto de entrenamiento.
+
+    Sus archivos se llaman `1.bmp`, `2.bmp`… y no llevan el identificador de
+    paciente en el nombre, pero el CSV de etiquetas conserva el nombre
+    original en la columna `Patient_ID` (p. ej. `UID_57_29_1_all.bmp`), así
+    que el paciente sí se puede recuperar.
+
+    Devuelve las mismas columnas que `build_file_index`
+    (filepath, subject_id, label, label_name), para que todo el resto del
+    pipeline funcione igual.
+    """
+    raw_root = Path(raw_root)
+
+    candidatos = sorted(raw_root.rglob("*prelim*labels*.csv"))
+    if not candidatos:
+        raise FileNotFoundError(
+            f"No se encontró el CSV de etiquetas del test preliminar bajo '{raw_root}'. "
+            "Se buscó un archivo que coincida con '*prelim*labels*.csv'."
+        )
+
+    # Si hay varios candidatos, se elige el primero que REALMENTE tenga las
+    # tres columnas necesarias, en vez de confiar en el orden del glob.
+    ruta_csv = tabla = col_original = col_archivo = col_etiqueta = None
+    diagnostico = []
+    for candidato in candidatos:
+        posible = pd.read_csv(candidato)
+        columnas = {c.lower().strip(): c for c in posible.columns}
+        o, a, e = (columnas.get("patient_id"), columnas.get("new_names"),
+                   columnas.get("labels"))
+        if all(c is not None for c in (o, a, e)):
+            ruta_csv, tabla = candidato, posible
+            col_original, col_archivo, col_etiqueta = o, a, e
+            break
+        diagnostico.append(f"  {candidato.name}: columnas {list(posible.columns)}")
+
+    if ruta_csv is None:
+        raise ValueError(
+            "Ningún CSV candidato tiene las columnas esperadas "
+            "(Patient_ID, new_names, labels). Revisados:\n" + "\n".join(diagnostico)
+        )
+
+    # La carpeta de imágenes es hermana del CSV y contiene los .bmp.
+    carpeta = None
+    for p in sorted(ruta_csv.parent.rglob("*")):
+        if p.is_dir() and next(p.glob("*.bmp"), None) is not None:
+            carpeta = p
+            break
+    if carpeta is None:
+        raise FileNotFoundError(
+            f"No se encontró la carpeta con las imágenes .bmp cerca de '{ruta_csv}'."
+        )
+
+    df = pd.DataFrame(
+        {
+            "filepath": [str(carpeta / str(n)) for n in tabla[col_archivo]],
+            "subject_id": [parse_subject_id(str(n)) for n in tabla[col_original]],
+            "label": tabla[col_etiqueta].astype(int).values,
+        }
+    )
+    df["label_name"] = df["label"].map({1: "ALL", 0: "Hem"})
+
+    faltan = [p for p in df["filepath"] if not Path(p).is_file()]
+    if faltan:
+        raise FileNotFoundError(
+            f"{len(faltan)} imágenes del CSV no existen en disco. Primera: {faltan[0]}"
+        )
+
+    print(f"Test externo (preliminar) cargado desde '{ruta_csv.name}':")
+    print(f"  {len(df)} imágenes | {df['subject_id'].nunique()} pacientes")
+    print(f"  ALL: {int((df['label'] == 1).sum())} | Hem: {int((df['label'] == 0).sum())} "
+          f"({100 * df['label'].mean():.1f}% positivo)")
+    return df
+
+
 def random_image_split(
     df: pd.DataFrame, val_frac: float = 0.15, test_frac: float = 0.15, seed: int = 42
 ) -> dict[str, pd.DataFrame]:

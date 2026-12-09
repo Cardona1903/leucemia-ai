@@ -44,11 +44,25 @@ C-NMC_Leukemia/
 ```
 (Verifica los nombres reales tras la descarga; pueden variar según el mirror.)
 
-## Conteos oficiales (para verificar integridad)
+## Conteos oficiales (verificados sobre la descarga real el 2026-12-08)
 - Entrenamiento: 10,661 imágenes — **ALL = 7,272**, **Hem/normal = 3,389**.
-- Test preliminar (validation): 1,867 imágenes.
-- Test final: 2,586 imágenes.
-- Total: 118 sujetos, 15,135 imágenes.
+  73 sujetos: 47 ALL + 26 Hem.
+- Test preliminar (validation): 1,867 imágenes, 28 sujetos. **Con** etiquetas, en
+  `validation_data/C-NMC_test_prelim_phase_data_labels.csv`.
+- Test final: 2,586 imágenes, 17 sujetos. **Sin** etiquetas públicas.
+- Total: 118 sujetos, **15,114 imágenes**.
+
+> **Corrección.** Una versión anterior de este archivo decía 15,135 imágenes en
+> total. El número correcto es **15,114** = 10,661 + 1,867 + 2,586. Los cuatro
+> subtotales coinciden exactamente con TCIA; el total estaba mal transcrito. El
+> conteo de 118 sujetos sí es correcto (73 + 28 + 17).
+
+> **Estructura real del mirror de Kaggle.** Todo viene envuelto en una carpeta
+> `C-NMC_Leukemia/`, y los conjuntos de test están en subcarpetas con nombre
+> propio (`C-NMC_test_prelim_phase_data`, `C-NMC_test_final_phase_data`). Sus
+> imágenes se llaman `1.bmp`, `2.bmp`… **sin identificador de paciente**: el reto
+> las anonimiza a propósito. Solo `training_data` permite agrupar por sujeto.
+> Descomprimido ocupa **10,42 GB**; el ZIP son 0,91 GB.
 
 ## Notas críticas de ML (leer antes del Prompt 3)
 - **Desbalance de clases**: ~2.1:1 (ALL vs Hem). Por esto el accuracy solo
