@@ -5,9 +5,8 @@
 %  CÓMO COMPILARLO:
 %   1. Subir a Overleaf, junto a este .tex, las CUATRO figuras de esta carpeta:
 %      curvas_auc.png, roc_externo.png, ablacion.png, por_paciente.png
-%   2. Compilar con pdfLaTeX dos veces (para las referencias cruzadas).
-%   3. Si pasara de 6 páginas, borrar el bloque marcado VÁLVULA DE ESCAPE
-%      en la sección de Resultados.
+%   2. Compilar con pdfLaTeX DOS O TRES VECES: la primera pasada deja las
+%      citas sin resolver y se ve "[?]" en el texto; la segunda las resuelve.
 %==============================================================================
 \documentclass[conference]{IEEEtran}
 \IEEEoverridecommandlockouts
@@ -24,8 +23,8 @@
 
 \begin{document}
 
-\title{Partir bien los datos no basta: cuánto pierde un detector
-de leucemia linfoblástica aguda al cambiar de cohorte}
+\title{Confianza medible en la detección automática de leucemia
+linfoblástica aguda: validación entre cohortes y calibración}
 
 \author{\IEEEauthorblockN{Carlos Daniel Cardona Acosta}
 \IEEEauthorblockA{Semillero de Inteligencia Artificial y Deep Learning\\
@@ -56,13 +55,15 @@ correcto, que sobreestimó su desempeño en $0{,}171$. El Transfer Learning
 superó consistentemente al modelo base, y su ventaja creció de $+0{,}015$ en
 la evaluación interna a $+0{,}063$ en la externa, con 140 falsos negativos
 menos. Se concluye que la partición disjunta por paciente es necesaria pero
-no suficiente: sin validación en una cohorte independiente, el desempeño
-reportado sigue siendo optimista.
+no suficiente: la validación en una cohorte independiente es lo que convierte
+un desempeño reportado en una estimación de confianza utilizable. El
+desplazamiento observado resultó ser de calibración antes que de
+ordenamiento, y por tanto corregible sin reentrenar el modelo.
 \end{abstract}
 
 \begin{IEEEkeywords}
 leucemia linfoblástica aguda, fuga de información, partición por sujeto,
-transfer learning, generalización entre cohortes, C-NMC 2019
+transfer learning, generalización entre cohortes, calibración, C-NMC 2019
 \end{IEEEkeywords}
 
 %==============================================================================
@@ -213,7 +214,7 @@ por clase a nivel de sujeto. Ningún paciente aparece en más de un conjunto;
 tres aserciones en el código lo verifican en tiempo de ejecución. El reparto
 resultante es de 51 pacientes y 7.768 imágenes para entrenamiento,
 11 y 1.190 para validación, y 11 y 1.703 para prueba, con una proporción de
-clase positiva de $69{,}3\,\%$, $70{,}2\,\%$ y $62{,}0\,\%$ respectivamente.
+clase positiva de $69{,}3$~\%, $70{,}2$~\% y $62{,}0$~\% respectivamente.
 
 \textbf{Protocolo B --- aleatorio por imagen.} Todas las imágenes se barajan y
 reparten estratificando por clase, sin considerar el paciente. Esta partición
@@ -324,7 +325,7 @@ EffNetB0 & B & 0{,}955 & 0{,}585 & 0{,}889 & 0{,}879 & 0{,}930 \\
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{curvas_auc.png}
+\includegraphics[width=0.94\columnwidth]{curvas_auc.png}
 \caption{Curvas de aprendizaje (ROC-AUC) de los cuatro experimentos. La línea
 discontinua marca el inicio de la fase de ajuste fino en los modelos
 preentrenados. En ambos, la curva de validación sigue subiendo al final del
@@ -394,7 +395,7 @@ fuga que este trabajo se propuso medir.
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=\columnwidth]{roc_externo.png}
+\includegraphics[width=0.84\columnwidth]{roc_externo.png}
 \caption{Curvas ROC de los cuatro modelos sobre la cohorte externa de 28
 pacientes no vistos. Ninguno supera un AUC de $0{,}76$, frente a los valores
 de entre $0{,}88$ y $0{,}93$ obtenidos en las evaluaciones internas.}
@@ -414,19 +415,6 @@ modelo base deja pasar 215 casos de leucemia y el preentrenado 75, es decir,
 robusto al cambio de cohorte, con una caída promedio de $0{,}147$ frente a
 $0{,}221$ de la CNN.
 
-% >>>>> VÁLVULA DE ESCAPE: si en Overleaf el documento pasa de 6 páginas,
-% >>>>> borra esta subsección entera (hasta la línea <<<<< FIN). Es lo más
-% >>>>> prescindible: la comparación con la literatura se retoma en la Discusión.
-\subsection{Comparación con el estado del arte}
-
-Sobre la misma cohorte externa, Albzour~\cite{albzour2026} reporta
-$0{,}882 \pm 0{,}016$ para EfficientNet-B0 y $0{,}838 \pm 0{,}028$ para
-EfficientNet-B1. Los modelos del presente trabajo quedan por debajo: el mejor
-alcanza $0{,}755$, situándose en el rango de los clasificadores de
-características congeladas de ese estudio (RBF-SVM, $0{,}781$; LightGBM,
-$0{,}744$) y no en el de sus redes ajustadas.
-% <<<<< FIN DE LA VÁLVULA DE ESCAPE
-
 \subsection{Experimentos adicionales: más pacientes y ablación de color}
 
 Los resultados anteriores sugerían dos vías de mejora. La primera: el protocolo A
@@ -444,7 +432,7 @@ Se entrenaron dos modelos EfficientNetB0 idénticos en arquitectura, calendario,
 y partición (62 pacientes de entrenamiento, 11 de validación), con un presupuesto
 ampliado a 35 épocas y una tasa de aprendizaje de ajuste fino de $3\times10^{-5}$ en
 lugar de $10^{-5}$. M1 aplica solo aumentación geométrica; M2 añade perturbación de
-brillo ($\pm15\,\%$), tono ($\pm0{,}06$) y saturación ($\pm25\,\%$).
+brillo ($\pm15$~\%), tono ($\pm0{,}06$) y saturación ($\pm25$~\%).
 
 \begin{table}[t]
 \caption{Experimentos adicionales sobre la cohorte externa}
@@ -505,7 +493,7 @@ células: en esta cohorte el modelo asigna la clase ALL a prácticamente todo.
 
 \begin{figure*}[t]
 \centering
-\includegraphics[width=0.92\textwidth]{por_paciente.png}
+\includegraphics[width=0.66\textwidth]{por_paciente.png}
 \caption{Proporción de imágenes correctamente clasificadas por M1 para cada uno de
 los 28 pacientes de la cohorte externa. Los trece sujetos con ALL (rojo) quedan por
 encima de $0{,}85$ y los quince sanos (azul) por debajo de $0{,}40$, sin
@@ -573,23 +561,21 @@ por lo que es la vía de mejora más prometedora que identifican estos resultado
 modelo (sensibilidad $0{,}939$, especificidad $0{,}286$) es casi idéntico al del
 RBF-SVM con características congeladas de~\cite{albzour2026} ($0{,}938$ y $0{,}318$),
 lo que sugiere que el ajuste fino no llegó a transformar el \emph{backbone}. El
-experimento ampliado descarta, sin embargo, que la causa fuera un presupuesto de
-épocas insuficiente: con una tasa de aprendizaje tres veces mayor el modelo alcanza su
-máximo tres épocas después de descongelar y a partir de ahí se deteriora. El límite no
-es el tiempo de entrenamiento, sino la combinación de pocos pacientes y una única
-configuración de ajuste fino explorada.
+experimento ampliado descarta que la causa fuera un presupuesto de épocas insuficiente:
+con una tasa de aprendizaje tres veces mayor el modelo alcanza su máximo tres épocas
+después de descongelar y a partir de ahí se deteriora. El límite no es el tiempo de
+entrenamiento, sino la combinación de pocos pacientes y una única configuración de
+ajuste fino explorada.
 
-\textbf{El color no era un atajo, sino señal.} El resultado de M2 admite una lectura
-que contradice la intuición de partida. Si el modelo se apoyara en el tono de la
-tinción como atajo espurio, perturbarlo debería perjudicar poco dentro de la cohorte y
-ayudar fuera de ella. Ocurrió lo contrario: M2 empeoró también en validación ($0{,}876$
-frente a $0{,}913$ de M1), es decir, en la misma cohorte en que se entrenó. Eso sugiere
+\textbf{El color no era un atajo, sino señal.} Si el modelo se apoyara en el tono de
+la tinción como atajo espurio, perturbarlo debería perjudicar poco dentro de la cohorte
+y ayudar fuera de ella. Ocurrió lo contrario: M2 empeoró también en validación
+($0{,}876$ frente a $0{,}913$ de M1), en la misma cohorte en que se entrenó. Eso sugiere
 que la intensidad y el matiz de la tinción de Giemsa llevan \textbf{información
-diagnóstica real} —reflejan la densidad de cromatina y la basofilia citoplasmática, que son
-criterios morfológicos legítimos— y que destruirla elimina señal útil, no solo un
-sesgo. La aumentación de color es una técnica estándar en histopatología de campo
-amplio; estos resultados indican que no se traslada sin más a la citología de célula
-única, donde el objeto de interés ocupa casi todo el encuadre.
+diagnóstica real} —reflejan la densidad de cromatina y la basofilia citoplasmática— y
+que destruirla elimina señal útil. La aumentación de color, estándar en histopatología
+de campo amplio, no se traslada sin más a la citología de célula única, donde el objeto
+de interés ocupa casi todo el encuadre.
 
 \textbf{Limitaciones.} La principal es que todos los experimentos se
 ejecutaron con una sola semilla y un único split. Con 73 pacientes y una

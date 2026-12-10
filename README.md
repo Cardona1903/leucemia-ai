@@ -63,7 +63,7 @@ leucemia-ai/
 │   │   └── preprocessing.py        Índice de archivos, particiones y pipeline tf.data
 │   ├── models/cnn.py               CNN base y constructores de Transfer Learning
 │   └── evaluation/metrics.py       Métricas clínicas, umbrales y gráficas
-├── tests/                          19 pruebas unitarias
+├── tests/                          33 pruebas unitarias
 ├── docs/paper/                     Artículo en LaTeX (IEEE) y sus figuras
 └── data/                           Vacío en git; ver data/README.md
 ```
